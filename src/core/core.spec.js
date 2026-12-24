@@ -8,6 +8,7 @@ const api = require("./helpers/api.js");
 jest.mock("./helpers/api.js");
 
 const core = require("./core.js");
+const window = require("../lib/window.js");
 const { ipcMain } = require("electron");
 jest.mock("electron");
 
@@ -279,7 +280,54 @@ describe("Core module", () => {
   });
 
   describe("selectOs()", () => {
-    it.todo("should propmpt os selection");
+    const config = { operating_systems: [{ name: "Ubuntu Touch" }] };
+    let previous;
+
+    beforeEach(() => {
+      previous = core.props;
+      core.props = { config };
+      jest.spyOn(window, "send").mockImplementation(() => {});
+      jest.spyOn(core, "unlock").mockResolvedValue();
+    });
+
+    afterEach(() => {
+      core.props = previous;
+      jest.restoreAllMocks();
+    });
+
+    it("shows the selected device's operating systems after unlock", async () => {
+      const pending = core.selectOs();
+      jest.advanceTimersByTime(1000);
+      await pending;
+      expect(core.unlock).toHaveBeenCalledTimes(1);
+      expect(window.send).toHaveBeenCalledTimes(1);
+      expect(window.send).toHaveBeenCalledWith("user:os", config, [
+        { value: 0, name: "Ubuntu Touch" }
+      ]);
+    });
+
+    it("skips unlock when the device changes during the delay", async () => {
+      const pending = core.selectOs();
+      await core.setConfig({ operating_systems: [{ name: "Other OS" }] });
+      jest.advanceTimersByTime(1000);
+      await pending;
+      expect(core.unlock).not.toHaveBeenCalled();
+      expect(window.send).not.toHaveBeenCalled();
+    });
+
+    it.each([null, config])(
+      "drops a late unlock result after restart with config %j",
+      async next => {
+        core.unlock.mockImplementationOnce(async () => {
+          core.props = { config: next };
+        });
+        const pending = core.selectOs();
+        jest.advanceTimersByTime(1000);
+        await pending;
+        expect(core.unlock).toHaveBeenCalledTimes(1);
+        expect(window.send).not.toHaveBeenCalled();
+      }
+    );
   });
 
   describe("unlock()", () => {

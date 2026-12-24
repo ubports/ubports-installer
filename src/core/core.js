@@ -169,19 +169,25 @@ class Core {
    * ask the user to select an OS
    * @returns {Promise}
    */
-  selectOs() {
-    return this.delay(1000) // FIXME race condition
-      .then(() => this.unlock())
-      .then(() =>
-        window.send(
-          "user:os",
-          this.props.config,
-          this.props.config.operating_systems.map((os, i) => ({
-            value: i,
-            name: os.name
-          }))
-        )
-      );
+  async selectOs() {
+    const props = this.props;
+    const { config } = props;
+    const current = () => this.props === props && props.config === config;
+
+    // A restart or a new device selection can invalidate either wait.
+    await this.delay(1000);
+    if (!current()) return;
+    await this.unlock();
+    if (!current()) return;
+
+    return window.send(
+      "user:os",
+      config,
+      config.operating_systems.map((os, i) => ({
+        value: i,
+        name: os.name
+      }))
+    );
   }
 
   /**
