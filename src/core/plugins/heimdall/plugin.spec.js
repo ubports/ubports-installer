@@ -1,13 +1,42 @@
 const mainEvent = { emit: jest.fn() };
-const log = { warn: jest.fn() };
+const log = { command: jest.fn(), warn: jest.fn() };
 beforeEach(() => {
   mainEvent.emit.mockReset();
   log.warn.mockReset();
+  log.command.mockReset();
 });
 
 const heimdallPlugin = new (require("./plugin.js"))({}, "a", mainEvent, log);
 
 describe("heimdall plugin", () => {
+  describe("command logging", () => {
+    const noDevice = "ERROR: Failed to detect compatible download-mode device.";
+    const result = {
+      cmd: ["heimdall", "detect"],
+      error: { code: 1, message: noDevice },
+      stderr: noDevice
+    };
+
+    it("logs an expected empty scan without an error", () => {
+      heimdallPlugin.heimdall.emit("exec", result);
+      expect(log.command).toHaveBeenCalledWith(
+        'exec: {"cmd":["heimdall","detect"],"status":"No device detected"}'
+      );
+    });
+
+    it.each([
+      { ...result, stderr: "Access denied" },
+      { ...result, stderr: noDevice + "\nUSB failure" },
+      { ...result, cmd: ["heimdall", "flash"] },
+      { cmd: ["heimdall", "detect"], stdout: "Device detected" }
+    ])("preserves other command output: %j", output => {
+      heimdallPlugin.heimdall.emit("exec", output);
+      expect(log.command).toHaveBeenCalledWith(
+        `exec: ${JSON.stringify(output)}`
+      );
+    });
+  });
+
   describe("kill()", () => {
     it("should kill", () => {
       jest.spyOn(heimdallPlugin.heimdall, "kill").mockResolvedValue();
