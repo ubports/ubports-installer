@@ -37,9 +37,19 @@ class HeimdallPlugin extends Plugin {
     super(props, cachePath, event, log);
     this.heimdall = new Heimdall();
     ["exec", "spawn:start", "spawn:exit", "spawn:error"].forEach(event =>
-      this.heimdall.on(event, r =>
-        log.command(`${event}: ${JSON.stringify(r)}`)
-      )
+      this.heimdall.on(event, result => {
+        // Heimdall reports an empty detection poll as a command failure.
+        const noDevice =
+          event === "exec" &&
+          result.cmd?.[1] === "detect" &&
+          result.error &&
+          result.stderr ===
+            "ERROR: Failed to detect compatible download-mode device.";
+        const output = noDevice
+          ? { cmd: result.cmd, status: "No device detected" }
+          : result;
+        log.command(`${event}: ${JSON.stringify(output)}`);
+      })
     );
   }
 
